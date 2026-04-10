@@ -1,0 +1,118 @@
+-- ============================================================
+-- IoT Platform Database Schema
+-- ============================================================
+
+CREATE DATABASE IotPlatform;
+GO
+
+USE IotPlatform;
+GO
+
+-- Users
+CREATE TABLE Users (
+    Id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+    Email NVARCHAR(256) NOT NULL UNIQUE,
+    Username NVARCHAR(100) NOT NULL UNIQUE,
+    PasswordHash NVARCHAR(512) NOT NULL,
+    PasswordSalt NVARCHAR(256) NOT NULL,
+    IsActive BIT NOT NULL DEFAULT 1,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    ResetToken NVARCHAR(512) NULL,
+    ResetTokenExpiry DATETIME2 NULL
+);
+
+-- Roles
+CREATE TABLE Roles (
+    Id INT PRIMARY KEY IDENTITY(1,1),
+    Name NVARCHAR(50) NOT NULL UNIQUE,
+    Description NVARCHAR(200) NULL
+);
+
+INSERT INTO Roles (Name, Description) VALUES 
+    ('Admin', 'Full access to all features'),
+    ('Operator', 'View-only access');
+
+-- UserRoles
+CREATE TABLE UserRoles (
+    UserId UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+    RoleId INT NOT NULL REFERENCES Roles(Id) ON DELETE CASCADE,
+    AssignedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    AssignedBy UNIQUEIDENTIFIER NULL REFERENCES Users(Id),
+    PRIMARY KEY (UserId, RoleId)
+);
+
+-- Client Stations
+CREATE TABLE ClientStations (
+    Id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+    Name NVARCHAR(200) NOT NULL,
+    Description NVARCHAR(500) NULL,
+    Location NVARCHAR(200) NULL,
+    IsActive BIT NOT NULL DEFAULT 1,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    CreatedBy UNIQUEIDENTIFIER NULL REFERENCES Users(Id)
+);
+
+-- Devices
+CREATE TABLE Devices (
+    Id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+    DeviceId NVARCHAR(100) NOT NULL,
+    DeviceName NVARCHAR(200) NOT NULL,
+    StationId UNIQUEIDENTIFIER NOT NULL REFERENCES ClientStations(Id) ON DELETE CASCADE,
+    IsActive BIT NOT NULL DEFAULT 1,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    UNIQUE(DeviceId, StationId)
+);
+
+-- Parameters
+CREATE TABLE Parameters (
+    Id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+    ParameterId NVARCHAR(100) NOT NULL UNIQUE,
+    ParameterName NVARCHAR(200) NOT NULL,
+    Unit NVARCHAR(50) NOT NULL,
+    DeviceId UNIQUEIDENTIFIER NOT NULL REFERENCES Devices(Id) ON DELETE CASCADE,
+    IsActive BIT NOT NULL DEFAULT 1,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+);
+
+-- Sensor Data (time-series)
+CREATE TABLE SensorData (
+    Id BIGINT PRIMARY KEY IDENTITY(1,1),
+    ParameterId UNIQUEIDENTIFIER NOT NULL REFERENCES Parameters(Id),
+    Value FLOAT NOT NULL,
+    Timestamp DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    ReceivedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    DeviceId UNIQUEIDENTIFIER NOT NULL REFERENCES Devices(Id),
+    StationId UNIQUEIDENTIFIER NOT NULL REFERENCES ClientStations(Id),
+    INDEX IX_SensorData_ParameterId_Timestamp (ParameterId, Timestamp DESC),
+    INDEX IX_SensorData_StationId_Timestamp (StationId, Timestamp DESC),
+    INDEX IX_SensorData_DeviceId_Timestamp (DeviceId, Timestamp DESC)
+);
+
+-- Dashboard Configurations (per user)
+CREATE TABLE Dashboards (
+    Id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+    UserId UNIQUEIDENTIFIER NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
+    Name NVARCHAR(200) NOT NULL,
+    LayoutJson NVARCHAR(MAX) NULL,
+    CreatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE(),
+    UpdatedAt DATETIME2 NOT NULL DEFAULT GETUTCDATE()
+);
+
+-- Dashboard Widgets
+CREATE TABLE DashboardWidgets (
+    Id UNIQUEIDENTIFIER PRIMARY KEY DEFAULT NEWID(),
+    DashboardId UNIQUEIDENTIFIER NOT NULL REFERENCES Dashboards(Id) ON DELETE CASCADE,
+    ParameterId UNIQUEIDENTIFIER NOT NULL REFERENCES Parameters(Id),
+    WidgetType NVARCHAR(50) NOT NULL DEFAULT 'LineChart',
+    Title NVARCHAR(200) NULL,
+    PositionX INT NOT NULL DEFAULT 0,
+    PositionY INT NOT NULL DEFAULT 0,
+    Width INT NOT NULL DEFAULT 4,
+    Height INT NOT NULL DEFAULT 3,
+    ConfigJson NVARCHAR(MAX) NULL
+);
+
+GO
